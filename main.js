@@ -2,9 +2,44 @@
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const motion = !still && window.gsap && window.Flip && window.ScrollTrigger;
+  const motion = !still && window.gsap && window.Flip;
 
-  if (motion) gsap.registerPlugin(ScrollTrigger, Flip);
+  if (motion) gsap.registerPlugin(Flip);
+
+  /* ---------- Every page plays its movement each time you arrive ---------- */
+  // Once you have left, it gets ready for the next visit. A page that only passes by, on the way to another one, doesn't play.
+  const root = document.documentElement, acts = [];
+  let bound = null; // the page a clicked link is on its way to
+  const check = () => acts.forEach(a => {
+    if (!a.near || a.on || root.classList.contains('opening') || (bound && !bound.contains(a.spot))) return;
+    a.on = true;
+    a.ready();
+    a.play();
+  });
+  const land = () => { if (bound) { bound = null; check(); } };
+  const soon = window.requestIdleCallback ? f => requestIdleCallback(f, { timeout: 500 }) : f => setTimeout(f, 50);
+  const arrive = (spot, margin, { play, reset }) => {
+    let used = false;
+    const a = { spot, play, ready: () => { if (used) { used = false; reset(); } } };
+    acts.push(a);
+    new IntersectionObserver(list => { a.near = list.at(-1).isIntersecting; check(); }, { rootMargin: `-10% 0px -${margin}%` }).observe(spot);
+    new IntersectionObserver(list => {
+      if (list.at(-1).isIntersecting || !a.on) return;
+      a.on = false;
+      used = true;
+      soon(a.ready);
+    }).observe(spot);
+  };
+  const scene = (spot, margin, build) => {
+    let made, line;
+    const reset = () => {
+      made?.revert();
+      made = gsap.context(() => { build(line = gsap.timeline({ paused: true })); });
+    };
+    reset();
+    arrive($(spot), margin, { play: () => line.play(), reset });
+  };
+  document.addEventListener('opened', check);
 
   /* ---------- The card that upgrades itself ---------- */
   const eras = [
@@ -42,24 +77,25 @@
     }
   }
 
-  let play, inView;
-  const stop = () => { inView?.disconnect(); play?.kill(); play = null; };
+  let play, own; // own: the visitor has moved the slider, so the version stays where they left it
+  const stop = () => { own = true; play?.kill(); };
   slider.addEventListener('input', () => { stop(); setEra(+slider.value); });
   slider.addEventListener('pointerdown', stop);
 
   if (motion) {
     setEra(0, true);
-    const start = () => { // on a phone the card is below the fold: the run waits until it can be seen
-      inView = new IntersectionObserver(list => {
-        if (!list.some(e => e.isIntersecting)) return;
-        inView.disconnect();
-        play = gsap.timeline({ delay: 1.1 });
-        eras.slice(1).forEach((e, n) => play.call(setEra, [n + 1], n * pace));
-      }, { threshold: .4 });
-      inView.observe($('#win'));
-    };
-    if (document.documentElement.classList.contains('opening')) document.addEventListener('opened', start, { once: true });
-    else start();
+    arrive($('#win'), 40, { // on a phone the card is below the fold: the run waits until it can be seen
+      play: () => {
+        if (own) return;
+        play = gsap.timeline();
+        eras.slice(1).forEach((e, n) => play.call(setEra, [n + 1], (n + 1) * pace));
+      },
+      reset: () => {
+        if (own) return;
+        play.kill();
+        setEra(0, true);
+      }
+    });
   } else {
     setEra(eras.length - 1, true);
   }
@@ -107,24 +143,11 @@
     landed.forEach((at, e) => show(e, at));
     if (both) $$('.raw li', call).forEach((li, i) => show(li, [.9, 1.15, 1.3, 1.45, 1.7][i]));
     if (call.id === 'c-rest') show($('dl div:last-child dd', call), 1.6); // the difference is known once the plan is in
-    // Once, after the first message: the other connections show that they can be picked too.
+    // After the message, until one is picked: the other connections show that they can be picked too.
     if (!picked) trip.fromTo($$('[aria-selected=false]', ports), { '--ring': '0px' }, { '--ring': '8px', duration: .28, ease: 'power1.out', stagger: .09, repeat: 1, yoyo: true }, 2);
   };
   // A message waits until the page is in view, also when a link further down the site picked it.
-  const sight = new IntersectionObserver(list => {
-    if (!list.some(e => e.isIntersecting)) return;
-    sight.disconnect();
-    board.classList.remove('hold');
-    send();
-  }, { threshold: .3 });
-  const wait = () => { trip?.progress(1); board.classList.add('hold'); sight.observe(board); };
-  ports.addEventListener('pick', () => {
-    const { top, bottom } = board.getBoundingClientRect();
-    picked = true;
-    plugIn();
-    if (motion && (bottom < 0 || top > innerHeight)) wait();
-    else send();
-  });
+  ports.addEventListener('pick', () => { picked = true; plugIn(); send(); });
   // On a phone the example is below the connections, so bring it into view.
   ports.addEventListener('click', e => {
     const calls = $('.calls');
@@ -132,63 +155,79 @@
   });
   // A longer example above the reader must not move the place the link goes to.
   $$('[data-tab]').forEach(a => a.addEventListener('click', () => {
-    const root = document.documentElement;
     root.style.overflowAnchor = 'none';
     document.getElementById(a.dataset.tab).click();
     setTimeout(() => { root.style.overflowAnchor = ''; }, 2000);
   }));
-  if (motion) wait();
+  if (motion) {
+    const hold = () => { trip?.progress(1); board.classList.add('hold'); };
+    hold();
+    arrive(board, 25, { play: () => { board.classList.remove('hold'); send(); }, reset: hold });
+  }
 
   /* ---------- Scroll ---------- */
   if (motion) {
     if (window.Lenis && matchMedia('(pointer: fine)').matches) {
-      const lenis = new Lenis({ autoRaf: false, anchors: true });
-      lenis.on('scroll', ScrollTrigger.update);
-      gsap.ticker.add(t => lenis.raf(t * 1000));
+      // A link stops the page at a fixed moment. Without it the page creeps through the last pixels while the next section is appearing.
+      const lenis = new Lenis({ autoRaf: false, lerp: .14, anchors: { duration: 1, easing: t => 1 - (1 - t) ** 3 } });
+      gsap.ticker.add(t => {
+        lenis.raf(t * 1000);
+        if (lenis.isScrolling !== 'smooth') land();
+      });
       gsap.ticker.lagSmoothing(0);
+      document.addEventListener('click', e => {
+        const a = e.target.closest('a[href^="#"]');
+        if (a) bound = document.getElementById(a.hash.slice(1));
+      }, true);
+      addEventListener('wheel', land, { passive: true });
     }
 
     // The routes draw themselves when the map comes into view.
     if (matchMedia('(min-width: 601px)').matches) {
-      gsap.fromTo('.map .way', { strokeDasharray: '1 1', strokeDashoffset: 1 },
-        { strokeDashoffset: 0, autoRound: false, duration: 1.6, ease: 'power1.inOut', stagger: .22, scrollTrigger: { trigger: '.map', start: 'top 75%', once: true } });
+      scene('.map', 25, line => line.fromTo('.map .way', { strokeDasharray: '1 1', strokeDashoffset: 1 },
+        { strokeDashoffset: 0, autoRound: false, duration: 1.6, ease: 'power1.inOut', stagger: .22 }));
     }
 
     // The career entries are posted from the first job to the current one, the years fill up and the totals add up with them.
-    const totals = $$('.ex tfoot a'), sums = totals.map(a => ({ n: 0, end: +a.textContent, a }));
-    const post = gsap.timeline({ scrollTrigger: { trigger: '.ex tbody', start: 'top 70%', once: true } });
-    totals.forEach(a => { a.textContent = 0; });
-    $$('.ex tbody tr').reverse().forEach((tr, i) => {
-      const at = .1 + i * .42, cells = $$('td:nth-child(n+4)', tr);
-      post.from(tr.cells, { opacity: 0, y: -14, duration: .45, ease: 'power2.out', clearProps: 'all' }, at);
-      post.fromTo(tr, { '--in': 0 }, { '--in': 1, duration: .42, ease: 'none' }, at + .15);
-      cells.forEach((td, c) => {
-        const s = sums[c], to = (s.at = (s.at || 0) + +td.textContent);
-        if (td.textContent) post.to(s, { n: to, duration: .36, ease: 'none', onUpdate: () => { s.a.textContent = Math.round(s.n); } }, at + .1);
+    const totals = $$('.ex tfoot a'), ends = totals.map(a => +a.textContent);
+    scene('.ex tbody', 30, post => {
+      const sums = totals.map(a => ({ n: 0, at: 0, a }));
+      totals.forEach(a => { a.textContent = 0; });
+      $$('.ex tbody tr').reverse().forEach((tr, i) => {
+        const at = .1 + i * .42;
+        post.from(tr.cells, { opacity: 0, y: -14, duration: .45, ease: 'power2.out', clearProps: 'all' }, at);
+        post.fromTo(tr, { '--in': 0 }, { '--in': 1, duration: .42, ease: 'none' }, at + .15);
+        $$('td:nth-child(n+4)', tr).forEach((td, c) => {
+          const s = sums[c], to = (s.at += +td.textContent);
+          if (td.textContent) post.to(s, { n: to, duration: .36, ease: 'none', onUpdate: () => { s.a.textContent = Math.round(s.n); } }, at + .1);
+        });
       });
+      post.call(() => totals.forEach((a, c) => { a.textContent = ends[c]; }));
     });
-    post.call(() => sums.forEach(s => { s.a.textContent = s.end; }));
 
-    // The script prints its lines once; when the result appears, the same answer in the list moves with it.
-    gsap.timeline({ scrollTrigger: { trigger: '.ps', start: 'top 75%', once: true } })
+    // The script prints its lines; when the result appears, the same answer in the list moves with it.
+    scene('.ps', 25, line => line
       .fromTo('.ps code', { clipPath: 'inset(0 -16px 100% -16px)' }, { clipPath: 'inset(0 -16px 0% -16px)', duration: 1.7, ease: 'steps(13)', clearProps: 'clipPath' }, .2)
-      .from('.ans .g', { scale: 1.3, transformOrigin: '0 50%', duration: .5, ease: 'power2.out', immediateRender: false }, 1.25);
+      .from('.ans .g', { scale: 1.3, transformOrigin: '0 50%', duration: .5, ease: 'power2.out', immediateRender: false }, 1.25));
 
-    // The certificates: a word in the heading gets its line, its certificate turns over, and the seal is printed and checked.
-    const words = $$('.ce em'), issue = gsap.timeline({ scrollTrigger: { trigger: '.cues', start: 'top 75%', once: true }, defaults: { ease: 'power2.out' } });
-    $$('.cues a').forEach((a, i) => {
-      const at = .15 + i * .38, mid = { transformOrigin: '50% 50%' };
-      if (words[i]) issue.fromTo(words[i], { '--in': 0 }, { '--in': 1, duration: .4, ease: 'power1.inOut' }, at);
-      issue.from(a, { rotationX: -88, opacity: 0, transformPerspective: 900, transformOrigin: '50% 0%', duration: .6, clearProps: 'transform,transformOrigin,opacity' }, at + .12)
-        .fromTo($('.seal use', a), { '--draw': 1.02 }, { '--draw': 0, duration: 1.1, ease: 'power1.inOut' }, at + .4)
-        .from($('.seal circle', a), { ...mid, scale: 0, duration: .35, ease: 'back.out(1.8)' }, at + 1.15)
-        .from($('.seal path', a), { ...mid, scale: .4, opacity: 0, duration: .25 }, at + 1.35);
+    // The certificates lie in one stack, slide apart to their places, and then each gets its seal and its check.
+    // Not with element.animate(): when the page comes in fast, the browser skips frames until such a tile is completely drawn.
+    scene('.cues', 30, line => {
+      const toMiddle = (a, side, size) => { const all = $('.cues').getBoundingClientRect(), r = a.parentElement.getBoundingClientRect(); return all[side] + all[size] / 2 - r[side] - r[size] / 2; };
+      gsap.set('.cues a', { zIndex: n => 4 - n });
+      line
+        .from('.cues', { opacity: 0, duration: .2, ease: 'none', clearProps: 'opacity' }, .05) // the list, so the tiles don't show through each other
+        .from('.cues a', { x: (n, a) => toMiddle(a, 'left', 'width'), y: (n, a) => toMiddle(a, 'top', 'height'), rotation: n => [-3, 4, -7, 8][n], scale: .88,
+          duration: 1, ease: 'sine.inOut', stagger: .04, clearProps: 'transform' }, .1)
+        .from('.cues .seal', { scale: 0, rotation: -150, transformOrigin: '50% 50%', duration: .8, ease: 'back.out(1.3)', stagger: .09, clearProps: 'transform,transformOrigin' }, .75)
+        .from('.cues .seal path', { scale: 0, svgOrigin: '60 60', duration: .35, ease: 'back.out(2)', stagger: .09, clearProps: 'all' }, 1.25)
+        .from('.ce .more div', { opacity: 0, y: 16, duration: .7, ease: 'power2.out', stagger: .04, clearProps: 'opacity,transform' }, .1)
+        .fromTo('.ce em', { '--in': 0 }, { '--in': 1, duration: .7, ease: 'power2.inOut', stagger: .12 }, .2);
     });
-    issue.from('.ce .more div', { opacity: 0, x: -14, duration: .4, stagger: .08, clearProps: 'transform,opacity' }, .5);
 
     // The apps: a scan with its checks, a forecast that grows, a comparison. Then the lines of the tools run from left to right.
     const pop = { scale: 0, transformOrigin: '50% 50%', duration: .35, ease: 'back.out(1.8)' };
-    gsap.timeline({ scrollTrigger: { trigger: '.apps', start: 'top 75%', once: true } })
+    scene('.apps', 25, line => line
       .from('.apps .beam', { scaleX: 0, transformOrigin: '0 50%', duration: .7, ease: 'power2.inOut' }, .1)
       .from('.apps .way', { scaleX: 0, transformOrigin: '0 50%', duration: .9, ease: 'none' }, .7)
       .from('.apps .step', { ...pop, stagger: .22 }, .8)
@@ -196,7 +235,7 @@
       .from('.apps .need', { opacity: 0, x: -8, duration: .4, stagger: .18 }, 1)
       .from('.apps .same', { ...pop, stagger: .22 }, .6)
       .from('.apps .lost', { opacity: 0, duration: .4 }, 1.1)
-      .fromTo('.tools li', { '--in': 0 }, { '--in': 1, duration: .8, ease: 'power1.inOut', stagger: .3 }, .4);
+      .fromTo('.tools li', { '--in': 0 }, { '--in': 1, duration: .8, ease: 'power1.inOut', stagger: .3 }, .4));
   }
 
   // "Active until" leaves by itself once the date has passed.
@@ -336,6 +375,8 @@
     });
   });
   yes.addEventListener('click', e => { e.preventDefault(); open(true); });
+  // The button on the first screen is already a yes: it opens the message, without the question.
+  $('.go [href="#contact"]').addEventListener('click', () => { touched = true; halt(); open(true); });
   $('#back').addEventListener('click', () => { question(); open(false); });
   no.addEventListener('click', () => {
     if (no.textContent !== 'No') return question();
@@ -347,24 +388,46 @@
   subject.addEventListener('input', () => { topic.subject = subject.value; link(); });
   $('#open').addEventListener('click', () => { info.textContent = 'No email app? Copy the message and send it to the address below.'; });
 
-  // Once, when the section comes into view: show that the topics change the headline.
-  const halt = () => { clearInterval(tour); tour = 0; ask.setAttribute('aria-live', 'polite'); };
+  // When the section comes into view: show that the topics change the headline, until the visitor uses the page.
+  let touched;
+  const halt = () => { clearInterval(tour); ask.setAttribute('aria-live', 'polite'); };
+  const turn = name => { picks.find(p => p.value === name).checked = true; pick(name); };
   if (still) halt();
   else {
-    const seen = new IntersectionObserver(([e]) => {
-      if (!e.isIntersecting) return;
-      seen.disconnect();
-      if (tour === 0) return;
-      const run = ['implementation', 'integration', 'upgrade'];
-      tour = setInterval(() => {
-        const next = run.shift();
-        picks.find(p => p.value === next).checked = true;
-        pick(next);
-        if (!run.length) halt();
-      }, 1600);
-    }, { threshold: .55 });
-    seen.observe($('.co .intro'));
-    ['pointerdown', 'pointermove', 'focusin', 'keydown'].forEach(t => $('.talk').addEventListener(t, halt, { once: true }));
+    arrive($('.co .intro'), 25, {
+      play: () => {
+        if (touched) return;
+        const run = ['upgrade', 'implementation', 'integration', 'upgrade']; // the first one stays until the question is there
+        ask.removeAttribute('aria-live');
+        tour = setInterval(() => {
+          turn(run.shift());
+          if (!run.length) halt();
+        }, 1600);
+      },
+      reset: () => {
+        if (touched) return;
+        halt();
+        turn('upgrade');
+      }
+    });
+    ['pointerdown', 'pointermove', 'click', 'focusin', 'keydown'].forEach(t => $('.talk').addEventListener(t, () => { touched = true; halt(); }, { once: true }));
+  }
+
+  // The message is there first; the question pops up a moment later, or as soon as the visitor clicks here.
+  if (!still) {
+    let timer;
+    const pop = () => { clearTimeout(timer); desk.classList.remove('quiet'); };
+    desk.classList.add('quiet');
+    arrive(desk, 40, {
+      play: () => { timer = setTimeout(pop, 1800); },
+      reset: () => {
+        clearTimeout(timer);
+        if (desk.classList.contains('ready')) return; // the message is open: leave it as it is
+        question();
+        desk.classList.add('quiet');
+      }
+    });
+    ['click', 'focusin'].forEach(t => $('.talk').addEventListener(t, pop));
   }
 
   // Copy buttons say for a moment what they did. Without permission the text is selected instead.

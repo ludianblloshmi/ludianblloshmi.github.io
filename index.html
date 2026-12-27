@@ -19,12 +19,107 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2306474c'/%3E%3Cpath d='M8 7h5v13h8v5H8z' fill='%23ffc531'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap">
-<link rel="stylesheet" href="https://unpkg.com/lenis@1.3.32/dist/lenis.css">
-<link rel="stylesheet" href="style.css">
+<style>
+/* ---------- Base ---------- */
+:root{
+  color-scheme:light;
+  --petrol:#06474c;      /* main ground */
+  --teal:#007e87;        /* Business Central teal */
+  --mist:#d9efec;        /* light tint */
+  --sun:#ffc531;         /* the one accent */
+  --ink:#0c2b2e;
+  --soft:#46666a;
+  --rule:#c4d8d7;
+  --font:Archivo,"Segoe UI",system-ui,sans-serif;
+}
+*,*::before,*::after{box-sizing:border-box}
+*{min-width:0}
+
+/* On a large monitor everything grows with the screen. All sizes are in rem, and 1rem is 16px up to a laptop. */
+@media (min-width:1680px) and (min-height:840px){html{font-size:min(32px,1.073vw,2.146svh)}}
+
+body{margin:0;background:#fff;color:var(--ink);font:400 1.0625rem/1.55 var(--font);overflow-x:clip}
+main>section{overflow-x:clip} /* nothing that moves may make the page wider on a phone */
+h1,h2,h3,p,dl,dd,ol,ul{margin:0;padding:0}
+ol,ul{list-style:none}
+a{color:inherit}
+h1,h2{font-weight:660;font-stretch:108%;line-height:1.06;letter-spacing:-.015em;text-wrap:balance}
+h1{font-size:clamp(2.5rem,4.6vw,3.9375rem);font-weight:700;font-stretch:100%;line-height:1.08}
+h2{font-size:clamp(1.75rem,3.2vw,2.625rem)}
+h3{font-size:1.25rem;line-height:1.25;font-weight:640}
+p{text-wrap:pretty}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:.1875rem solid var(--sun);outline-offset:.1875rem}
+/* ---------- Opening screen: the search ---------- */
+.splash{display:none;position:fixed;inset:0;z-index:10;color:#212121;font-family:"Segoe UI",system-ui,sans-serif;overflow:hidden;cursor:pointer;user-select:none}
+.opening .splash,.splash.leave{display:grid;place-content:center;justify-items:center}
+.opening .splash{background:#f3f5f6}
+.splash.leave{pointer-events:none}
+.opening .sum{animation-play-state:paused}
+.tiles{position:absolute;inset:0;display:grid;grid-template:repeat(var(--rows),1fr)/repeat(var(--cols),1fr)}
+.tiles i{background:#f3f5f6;box-shadow:inset 1px 1px #e2e7e9;transition:background-color 1.1s}
+.tiles i.lit{background:#c5e7ea;transition-duration:.08s}
+.topbar{position:absolute;inset:0 0 auto;height:2.875rem;background:#282828;color:#fff;font-size:1rem;font-weight:600;display:flex;align-items:center;justify-content:space-between;padding:0 1.25rem 1px}
+.topbar i{width:5.25rem;height:1.125rem;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 84 18' fill='none' stroke='%23fff' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='10' cy='7' r='4.8'/%3E%3Cpath d='m6.4 10.6-4 4M33.5 13h12l-1.7-2.6V7a4.3 4.3 0 0 0-8.6 0v3.4zM38 15.4a1.6 1.6 0 0 0 3 0'/%3E%3Ccircle cx='74' cy='9' r='2.2'/%3E%3Ccircle cx='74' cy='9' r='4.9'/%3E%3Ccircle cx='74' cy='9' r='6.3' stroke-width='2' stroke-linecap='butt' stroke-dasharray='2.4 2.55'/%3E%3C/svg%3E") no-repeat}
+.keys{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:.875rem;animation:keys .75s forwards}
+.keys kbd{font:600 clamp(1.5rem,3vw,2.5rem)/1 "Segoe UI",system-ui,sans-serif;min-width:2.1em;padding:.55em .7em .6em;text-align:center;background:#fff;border:1px solid #b9c1c9;border-radius:.5rem;box-shadow:0 .375rem 0 #b9c1c9;animation:press .35s .12s}
+.keys kbd+kbd{animation-delay:.28s}
+@media (pointer:coarse){.keys kbd{display:none}.keys::after{content:"";width:5.5rem;height:5.5rem;border:1px solid #b9c1c9;border-radius:50%;box-shadow:0 .375rem 0 #b9c1c9;animation:press .35s .2s;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23212121' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='14' cy='10' r='6'/%3E%3Cpath d='m9.6 14.4-5.6 5.6'/%3E%3C/svg%3E") center/52% no-repeat}}
+.panel{position:relative;transform-origin:0 0;width:min(56.25rem,92vw);container-type:inline-size;background:#fff;border:1px solid #c9d0d4;box-shadow:0 1.125rem 3.125rem rgb(30 45 50/.22);padding:clamp(1.125rem,2.4vw,1.875rem) clamp(1rem,3.6vw,3rem) clamp(1.125rem,2.4vw,2rem);animation:panel .5s .55s cubic-bezier(.2,.8,.2,1) backwards}
+.find{font-size:clamp(.9375rem,1.4vw,1.125rem);color:#505c6d;margin-bottom:clamp(1rem,2vw,1.625rem)}
+.splash svg{display:block;width:calc(100% - .75rem);height:auto;overflow:visible;fill:none;stroke-linecap:square;stroke-miterlimit:8}
+.splash path{stroke-dasharray:1 1;animation:draw .55s calc(.95s + var(--n)*.24s) cubic-bezier(.5,0,.3,1) backwards}
+.splash .a{stroke:#212121;stroke-width:32}
+.splash :is(.b,.d){stroke:#fff}
+.splash .b{stroke-width:27.6}
+.splash .c{stroke:#8fc9ce;stroke-width:20}
+.splash .d{stroke-width:17}
+.splash .run{stroke:#00838f;stroke-width:5;stroke-linecap:butt}
+.splash .run path{animation:draw .3s calc(2.2s + var(--n)*.15s) linear backwards}
+.caret{fill:#212121}
+.found{margin-top:clamp(.875rem,1.8vw,1.375rem);border-top:2px solid #008489;padding-top:.875rem}
+.found :is(p,li){animation:result .45s calc(1.6s + var(--n,0)*.17s) backwards} /* while the name is typed, like the real search */
+.found p{font-size:.875rem;font-weight:600;margin-bottom:.5rem}
+.found .role{--n:1;margin:0;padding:.6875rem .875rem;background:#d9f0f2;color:#00545a;font:420 clamp(.625rem,2.6cqw,1.3125rem)/1.4 var(--font);font-stretch:125%;letter-spacing:.3em;text-transform:uppercase;white-space:nowrap;animation:result .45s 1.77s backwards,select .2s 3.05s forwards}
+.found li{--n:2;display:flex;justify-content:space-between;padding:.5rem .875rem;font-size:1rem;border-bottom:1px solid #e6eaec}
+.found li:nth-child(2){--n:3}
+.found li:nth-child(3){--n:4;border:0}
+.found b{font-weight:400;color:#00777f}
+.wait{position:absolute;bottom:1.625rem;left:50%;translate:-50%;padding:.5rem 1.25rem;border:1px solid #6c7a80;border-radius:1.375rem;background:#fff;font-size:1rem;font-weight:600;white-space:nowrap}
+.leave :is(.wait,.panel>*){animation:gone .2s forwards}
+.leave .topbar{translate:0 -100%;transition:translate .45s}
+.leave .tiles i{animation:away .6s calc(var(--far)*.08s) cubic-bezier(.5,0,.8,.4) forwards}
+@media (max-width:600px){
+  .topbar{font-size:min(1rem,4.2vw);white-space:nowrap}
+  .found .role{letter-spacing:.1em;font-size:min(.75rem,3.1vw);padding-inline:.625rem}
+  .found li{padding-inline:.625rem}
+}
+@media (max-height:640px) and (min-width:601px){.found ul{display:none}.panel{width:min(56.25rem,92vw,max(21.25rem,(100vh - 20.625rem)*4.9))}}
+@media (max-height:450px){.found .role{letter-spacing:.1em}}
+@keyframes keys{0%{opacity:0}12%,78%{opacity:1}to{opacity:0;scale:.92}}
+@keyframes press{50%{translate:0 .3125rem;box-shadow:0 1px 0 #b9c1c9}}
+@keyframes panel{from{opacity:0;translate:0 1.625rem}}
+@keyframes draw{from{stroke-dashoffset:1;opacity:0}1%{opacity:1}}
+@keyframes result{from{opacity:0;translate:0 .5rem}}
+@keyframes select{to{background:#00777f;color:#fff}}
+@keyframes gone{to{opacity:0}}
+@keyframes away{to{opacity:0;scale:.55}}
+
+</style>
 <script>
-  /* Decide before first paint whether the opening screen runs. */
-  if (!location.hash && !matchMedia("(prefers-reduced-motion: reduce)").matches && performance.getEntriesByType("navigation")[0]?.type !== "back_forward") document.documentElement.classList.add("opening");
+  /* Decide before first paint whether the opening screen runs: on every load, except for a link to one of the pages. */
+  {
+    if (!location.hash && !matchMedia("(prefers-reduced-motion: reduce)").matches && performance.getEntriesByType("navigation")[0]?.type !== "back_forward") document.documentElement.classList.add("opening");
+    /* A link to one of the pages: show nothing until that page is in place, otherwise the first screen flashes by. */
+    if (location.hash) {
+      const root = document.documentElement;
+      root.style.visibility = "hidden";
+      document.addEventListener("DOMContentLoaded", () => {
+        document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: "instant" });
+        root.style.visibility = "";
+      });
+    }
+  }
 </script>
 </head>
 <body>
@@ -35,7 +130,7 @@
   <p class="keys"><kbd>Alt</kbd><kbd>Q</kbd></p>
   <div class="panel">
     <p class="find">Tell me what you want to do</p>
-    <svg></svg>
+    <svg viewBox="0 0 614 132"></svg>
     <div class="found">
       <p>Go to pages and tasks</p>
       <p class="role">Business Central Developer</p>
@@ -50,11 +145,16 @@
 </div>
 <script src="intro.js"></script>
 
+<!-- Here and not in the head: the opening screen doesn't wait for these. The script keeps Firefox from showing the page without them. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap">
+<link rel="stylesheet" href="style.css">
+<script>/* waits */</script>
+
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 20V5m-6 6 6-6 6 6M5 20h14"/></symbol>
   <symbol id="i-link" viewBox="0 0 24 24"><path d="M3 8h13m-4-4 4 4-4 4M21 16H8m4-4-4 4 4 4"/></symbol>
   <symbol id="i-tool" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 9h16M8 13l2 2-2 2m5 0h4"/></symbol>
-  <symbol id="i-seal" viewBox="0 0 120 120"><ellipse cx="60" cy="60" rx="54" ry="23" pathLength="1"/><ellipse cx="60" cy="60" rx="54" ry="23" pathLength="1" transform="rotate(15 60 60)"/><ellipse cx="60" cy="60" rx="54" ry="23" pathLength="1" transform="rotate(30 60 60)"/><ellipse cx="60" cy="60" rx="54" ry="23" pathLength="1" transform="rotate(45 60 60)"/><ellipse cx="60" cy="60" rx="54" ry="23" pathLength="1" transform="rotate(60 60 60)"/><ellipse cx="60" cy="60" rx="54" ry="23" pathLength="1" transform="rotate(75 60 60)"/><ellipse cx="60" cy="60" rx="54" ry="23" pathLength="1" transform="rotate(90 60 60)"/><ellipse cx="60" cy="60" rx="54" ry="23" pathLength="1" transform="rotate(105 60 60)"/><ellipse cx="60" cy="60" rx="54" ry="23" pathLength="1" transform="rotate(120 60 60)"/><ellipse cx="60" cy="60" rx="54" ry="23" pathLength="1" transform="rotate(135 60 60)"/><ellipse cx="60" cy="60" rx="54" ry="23" pathLength="1" transform="rotate(150 60 60)"/><ellipse cx="60" cy="60" rx="54" ry="23" pathLength="1" transform="rotate(165 60 60)"/></symbol>
+  <symbol id="i-seal" viewBox="0 0 120 120"><ellipse cx="60" cy="60" rx="54" ry="23"/><ellipse cx="60" cy="60" rx="54" ry="23" transform="rotate(15 60 60)"/><ellipse cx="60" cy="60" rx="54" ry="23" transform="rotate(30 60 60)"/><ellipse cx="60" cy="60" rx="54" ry="23" transform="rotate(45 60 60)"/><ellipse cx="60" cy="60" rx="54" ry="23" transform="rotate(60 60 60)"/><ellipse cx="60" cy="60" rx="54" ry="23" transform="rotate(75 60 60)"/><ellipse cx="60" cy="60" rx="54" ry="23" transform="rotate(90 60 60)"/><ellipse cx="60" cy="60" rx="54" ry="23" transform="rotate(105 60 60)"/><ellipse cx="60" cy="60" rx="54" ry="23" transform="rotate(120 60 60)"/><ellipse cx="60" cy="60" rx="54" ry="23" transform="rotate(135 60 60)"/><ellipse cx="60" cy="60" rx="54" ry="23" transform="rotate(150 60 60)"/><ellipse cx="60" cy="60" rx="54" ry="23" transform="rotate(165 60 60)"/></symbol>
   <symbol id="i-out" viewBox="0 0 24 24"><path d="M10 5H5v14h14v-5M14 4h6v6M20 4l-9 9"/></symbol>
   <symbol id="i-mail" viewBox="0 0 24 24"><path d="M3 6h18v12H3zM3 7l9 7 9-7"/></symbol>
 </svg>
@@ -629,7 +729,7 @@ public async Task&lt;IActionResult&gt; Run(
         <svg viewBox="0 0 280 24" aria-hidden="true"><path class="g" d="M0 12h90"/><path class="l" d="M95 12h90"/><path class="s" d="M190 12h90"/><circle class="stop" cx="45" cy="12" r="8.5"/></svg>
         <h3>Integrity scripts</h3>
         <p>They compare records, amounts and G/L balances after every upgrade step and give one clear answer, from GOOD to STOP.</p>
-        <div><small>PowerShell, tool</small><a href="#scripts">See an example</a></div>
+        <div><small>PowerShell, Tool</small><a href="#scripts">See an example</a></div>
       </li>
       <li>
         <svg viewBox="0 0 280 24" aria-hidden="true"><path class="re" d="M0 22h170l10-10"/><path class="ra" d="M0 2h130l10 10"/><path class="rb" d="M0 17h95l5-5"/><path class="rd" d="M0 7h60l5 5"/><path d="M0 12h270"/><circle class="stop" cx="269" cy="12" r="8.5"/></svg>
@@ -757,7 +857,6 @@ public async Task&lt;IActionResult&gt; Run(
 </footer>
 
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/ScrollTrigger.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/Flip.min.js"></script>
 <script src="https://unpkg.com/lenis@1.3.32/dist/lenis.min.js"></script>
 <script src="main.js"></script>

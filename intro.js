@@ -1,4 +1,4 @@
-/* Opening screen: Alt+Q opens the search, the name is typed, and the result opens the developer card. */
+/* Opening screen: Alt+Q (a tap on the magnifier on a touch screen) opens the search, the name is typed, and the result opens the developer card. */
 if (document.documentElement.classList.contains('opening')) {
   const root = document.documentElement, splash = document.querySelector('.splash');
   const svg = splash.querySelector('svg'), grid = splash.querySelector('.tiles'), panel = splash.querySelector('.panel');
@@ -20,9 +20,10 @@ if (document.documentElement.classList.contains('opening')) {
   svg.innerHTML = ['a', 'b', 'c', 'd', 'run'].map(c => `<g class="${c}">${paths}</g>`).join('') + '<rect class="caret" width="4" height="132"/>';
 
   // The caret follows the letters: one every 240 ms, each time when that letter is about half drawn (see style.css)
+  svg.getAnimations({ subtree: true }); // starts the letters now, so that the caret stays with them on a slow connection
   svg.lastChild.animate(
     [...ends, ends.at(-1)].map((end, i) => ({ transform: `translate(${end}px)`, offset: i / ends.length, easing: 'steps(1, end)' })),
-    { duration: ends.length * 240, delay: 1180, fill: 'both' });
+    { duration: ends.length * 240, delay: 880, fill: 'both' });
 
   // Role Center tiles in the background; the one under the pointer lights up
   const cols = Math.max(4, Math.min(11, Math.round(innerWidth / 150))), rows = Math.max(4, Math.round(innerHeight / (innerWidth / cols)));
@@ -40,24 +41,29 @@ if (document.documentElement.classList.contains('opening')) {
 
   if (matchMedia('(pointer: coarse)').matches) splash.querySelector('.wait').textContent = 'Tap to skip';
 
-  // Opens the page after 5 seconds, or earlier on a click, key, scroll or tap
+  // Opens the page after 3.5 seconds, or earlier on a click, key, scroll or tap, but never before the page has loaded
   const skip = ['pointerdown', 'keydown', 'wheel', 'touchmove'];
   const leave = () => {
     clearTimeout(timer);
     skip.forEach(t => removeEventListener(t, leave));
-    // The search window becomes the developer card of the page
+    if (document.readyState === 'loading') return document.addEventListener('DOMContentLoaded', leave);
+    // The search window, now empty, becomes the developer card of the page. On a phone the card is further down: there it only fades.
     const from = panel.getBoundingClientRect(), to = document.querySelector('#win').getBoundingClientRect();
     const inView = to.top < innerHeight * .6;
-    panel.animate([
-      { transform: 'none', opacity: 1 },
-      { opacity: 1, offset: .6 },
-      { transform: inView ? `translate(${to.left - from.left}px, ${to.top - from.top}px) scale(${to.width / from.width}, ${to.height / from.height})` : 'scale(1.08)', opacity: 0 }
-    ], { duration: 1000, easing: 'cubic-bezier(.6,0,.2,1)', fill: 'forwards' });
+    const there = `translate(${to.left - from.left}px, ${to.top - from.top}px) scale(${to.width / from.width}, ${to.height / from.height})`;
+    if (inView) {
+      panel.animate([
+        { transform: 'none', opacity: 1, easing: 'cubic-bezier(.6,0,.2,1)' },
+        { transform: there, opacity: 1, offset: .7, easing: 'ease-out' },
+        { transform: there, opacity: 0 }
+      ], { duration: 1000, delay: 100, fill: 'forwards' });
+      panel.animate({ backgroundColor: ['#fff', '#d4d0c8'] }, { duration: 700, delay: 100, fill: 'forwards' }); // the gray of the first version
+    } else panel.animate({ opacity: [1, 0], translate: ['none', '0 -20px'] }, { duration: 400, easing: 'ease-in', fill: 'forwards' });
     splash.classList.add('leave');
     root.classList.remove('opening');
-    document.dispatchEvent(new Event('opened'));
+    setTimeout(() => document.dispatchEvent(new Event('opened')), 600); // the versions start when the card is there
     setTimeout(() => splash.remove(), 1200);
   };
-  const timer = setTimeout(leave, 5000);
+  const timer = setTimeout(leave, 3500);
   skip.forEach(t => addEventListener(t, leave, { passive: true }));
 }
